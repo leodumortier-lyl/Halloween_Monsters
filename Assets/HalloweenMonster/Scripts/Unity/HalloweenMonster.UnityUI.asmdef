@@ -1,0 +1,29 @@
+{
+    "name": "HalloweenMonster.UnityUI",
+    "rootNamespace": "HalloweenMonster.UnityUI",
+    "references": [
+        "HalloweenMonster.Core",
+        "Unity.InputSystem",
+        "UnityEngine.UI"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [
+        {
+            "name": "com.unity.inputsystem",
+            "expression": "1.0.0",
+            "define": "HM_INPUTSYSTEM"
+        },
+        {
+            "name": "com.unity.ugui",
+            "expression": "1.0.0",
+            "define": "HM_UGUI"
+        }
+    ],
+    "noEngineReferences": false
+}
