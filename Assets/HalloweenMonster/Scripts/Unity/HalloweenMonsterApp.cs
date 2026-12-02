@@ -77,6 +77,9 @@ namespace HalloweenMonster.UnityUI
 
         int trFrom = -1, trTo = -1, trAmount = 1;
         string trMessage;
+        bool trError;
+        readonly List<string> roundTransfers = new List<string>();
+        int humansThisRound, humanIndex;
 
         // ---- UI ----
         UIDocument doc;
@@ -625,18 +628,48 @@ namespace HalloweenMonster.UnityUI
             return (selTarget.HasValue && selTarget.Value.Same(t)) || (selTarget2.HasValue && selTarget2.Value.Same(t));
         }
 
+        /// <summary>Bandeau « qui joue / quelle phase » affiché sous l'en-tête pendant la partie.</summary>
+        VisualElement StatusBar()
+        {
+            int step = view == View.Board ? 0 : (view == View.Handoff || view == View.Choose) ? 1 : 2;
+            string[] steps = { "1  Transferts", "2  Choix secrets", "3  Résolution" };
+            var bar = El("status");
+            bar.Add(L("ROUND " + game.Round + " / " + game.Config.MaxRounds, "plate status__round"));
+            for (int i = 0; i < steps.Length; i++)
+                bar.Add(L(steps[i], "status__step" + (i == step ? " status__step--on" : i < step ? " status__step--done" : "")));
+
+            string now;
+            if (view == View.Board)
+                now = "Tous les joueurs · les alliés peuvent s'échanger des PV";
+            else if (view == View.Handoff || view == View.Choose)
+            {
+                var p = game.Get(currentPlayer);
+                var rest = pendingHumans.Select(id => game.Get(id).Name).ToList();
+                now = "Au tour de " + p.Name + "  (" + humanIndex + " / " + humansThisRound + ")";
+                now += rest.Count > 0 ? "  ·  ensuite : " + string.Join(", ", rest) : "  ·  dernier joueur";
+                if (game.Alive().Any(x => x.IsBot)) now += "  ·  les bots ont déjà choisi";
+            }
+            else now = "Résultats du round " + game.Round;
+            bar.Add(El("spacer"));
+            bar.Add(L("EN COURS", "status__label"));
+            bar.Add(Serif(now, "status__now"));
+            return bar;
+        }
+
         VisualElement BuildBoardScreen()
         {
             var s = El("col grow");
-            s.Add(TopBar("Halloween Monster", "Round " + game.Round + " / " + game.Config.MaxRounds + " · Transferts"));
+            s.Add(TopBar("Halloween Monster", "Phase de transferts"));
+            s.Add(StatusBar());
             s.Add(BuildBoardArea(false, null));
 
             var dock = El("dock");
             dock.Add(BuildTransferPanel());
-            var side = Panel("Suite", "dock__side");
-            side.Add(L("Quand les alliés ont terminé leurs échanges, passez aux choix secrets.", "small muted"));
+            var side = Panel("Transferts du round", "dock__side");
+            if (roundTransfers.Count == 0) side.Add(L("Aucun transfert pour l'instant.", "small muted"));
+            foreach (var t in roundTransfers) side.Add(L(t, "small"));
             side.Add(El("spacer"));
-            side.Add(B("CHOIX DES ARMES", BeginChoosing, "btn btn--primary"));
+            side.Add(B("TERMINER → CHOIX DES ARMES", BeginChoosing, "btn btn--primary"));
             dock.Add(side);
             s.Add(dock);
             return s;
@@ -644,55 +677,81 @@ namespace HalloweenMonster.UnityUI
 
         VisualElement BuildTransferPanel()
         {
-            var p = Panel("Transferts entre alliés", "dock__main");
+            var p = Panel("Transfert de PV entre alliés", "dock__main");
             var groups = game.Alive().Where(x => x.AllianceId >= 0).GroupBy(x => x.AllianceId).Where(g => g.Count() >= 2).ToList();
             if (groups.Count == 0)
             {
-                p.Add(L("Aucune alliance active ce round.", "muted"));
+                p.Add(L("Aucune alliance active : il n'y a rien à transférer. Passez directement au choix des armes.", "muted"));
                 return p;
             }
             var members = groups.SelectMany(g => g).ToList();
             if (trFrom < 0 || !members.Any(m => m.Id == trFrom)) trFrom = members[0].Id;
-            var mates = game.AllianceMembers(game.Get(trFrom).AllianceId).Where(m => m.Id != trFrom).ToList();
+            var from = game.Get(trFrom);
+            var mates = game.AllianceMembers(from.AllianceId).Where(m => m.Id != trFrom).ToList();
             if (trTo < 0 || !mates.Any(m => m.Id == trTo)) trTo = mates[0].Id;
+            var to = game.Get(trTo);
+            int max = Mathf.Max(0, from.VP - 1);
+            trAmount = Mathf.Clamp(trAmount, 1, Mathf.Max(1, max));
 
-            var fromLbl = L("De", "muted small"); fromLbl.style.width = 36;
-            var fromRow = El("row", fromLbl);
-            foreach (var m in members)
+            VisualElement PersonPill(PlayerState m, bool on, Action click)
             {
-                var mm = m;
-                fromRow.Add(B(m.Name + "  " + m.VP, () => { trFrom = mm.Id; trTo = -1; Render(); }, "pill" + (m.Id == trFrom ? " pill--on" : "")));
+                var b = B("", click, "pill tr-pill" + (on ? " pill--on" : ""));
+                var badge = Badge(m); if (badge != null) b.Add(badge);
+                b.Add(L(m.Name, "tr-pill__name"));
+                b.Add(L(m.VP + " PV", "tr-pill__vp"));
+                return b;
             }
-            var toLbl = L("À", "muted small"); toLbl.style.width = 36;
-            var toRow = El("row", toLbl);
-            foreach (var m in mates)
-            {
-                var mm = m;
-                toRow.Add(B(m.Name + "  " + m.VP, () => { trTo = mm.Id; Render(); }, "pill" + (m.Id == trTo ? " pill--on" : "")));
-            }
-            p.Add(fromRow);
-            p.Add(El("rule"));
+
+            var giveRow = El("tr-row", L("QUI DONNE ?", "tr-label"));
+            foreach (var m in members) { var mm = m; giveRow.Add(PersonPill(m, m.Id == trFrom, () => { trFrom = mm.Id; trTo = -1; trMessage = null; Render(); })); }
+            p.Add(giveRow);
+
+            var toRow = El("tr-row", L("À QUI ?", "tr-label"));
+            foreach (var m in mates) { var mm = m; toRow.Add(PersonPill(m, m.Id == trTo, () => { trTo = mm.Id; trMessage = null; Render(); })); }
             p.Add(toRow);
-            p.Add(El("rule"));
-            var amtLbl = L("Montant", "muted small"); amtLbl.style.width = 70;
-            var amtVal = Serif(trAmount + " PV", "h3 center"); amtVal.style.width = 80;
-            p.Add(El("row", amtLbl,
-                B("–", () => { trAmount = Mathf.Max(1, trAmount - 1); Render(); }, "btn btn--icon"),
-                amtVal,
-                B("+", () => { trAmount++; Render(); }, "btn btn--icon"),
-                El("spacer"),
-                B("Transférer", () => { trMessage = game.TransferVP(trFrom, trTo, trAmount) ?? "Transfert effectué."; Render(); }, "btn btn--small")));
-            if (!string.IsNullOrEmpty(trMessage)) p.Add(L(trMessage, "small muted"));
+
+            var amtVal = Serif(trAmount + " PV", "h3 center"); amtVal.style.width = 70;
+            var minus = B("–", () => { trAmount = Mathf.Max(1, trAmount - 1); Render(); }, "btn btn--icon");
+            var plus = B("+", () => { trAmount = Mathf.Min(max, trAmount + 1); Render(); }, "btn btn--icon");
+            minus.SetEnabled(trAmount > 1); plus.SetEnabled(trAmount < max);
+            p.Add(El("tr-row", L("COMBIEN ?", "tr-label"), minus, amtVal, plus, L("max " + max + " (il faut garder 1 PV)", "small muted")));
+
+            var recap = El("tr-recap");
+            if (max < 1)
+                recap.Add(L(from.Name + " n'a que 1 PV : il ne peut rien donner.", "red grow"));
+            else
+            {
+                recap.Add(Serif(from.Name + " donne " + trAmount + " PV à " + to.Name, "tr-recap__main"));
+                recap.Add(L("après : " + from.Name + " " + (from.VP - trAmount) + " PV · " + to.Name + " " + (to.VP + trAmount) + " PV", "small muted tr-recap__after"));
+                recap.Add(El("spacer"));
+                recap.Add(B("VALIDER", () =>
+                {
+                    string err = game.TransferVP(trFrom, trTo, trAmount);
+                    trError = err != null;
+                    if (err == null)
+                    {
+                        roundTransfers.Add(from.Name + " → " + to.Name + " : " + trAmount + " PV");
+                        trMessage = "Fait : " + from.Name + " a donné " + trAmount + " PV à " + to.Name + ".";
+                        trAmount = 1;
+                    }
+                    else trMessage = err;
+                    Render();
+                }, "btn btn--small btn--primary"));
+            }
+            p.Add(recap);
+            if (!string.IsNullOrEmpty(trMessage)) p.Add(L(trMessage, trError ? "small red" : "small muted"));
             return p;
         }
 
-        void ResetTransferUI() { trFrom = trTo = -1; trAmount = 1; trMessage = null; }
+        void ResetTransferUI() { trFrom = trTo = -1; trAmount = 1; trMessage = null; trError = false; roundTransfers.Clear(); }
 
         void BeginChoosing()
         {
             game.EndTransferPhase();
             pendingHumans.Clear();
             foreach (var p in game.Alive().Where(p => !p.IsBot)) pendingHumans.Enqueue(p.Id);
+            humansThisRound = pendingHumans.Count;
+            humanIndex = 0;
             NextHumanOrResolve();
         }
 
@@ -701,6 +760,7 @@ namespace HalloweenMonster.UnityUI
             if (pendingHumans.Count > 0)
             {
                 currentPlayer = pendingHumans.Dequeue();
+                humanIndex++;
                 Go(View.Handoff);
                 return;
             }
@@ -720,6 +780,8 @@ namespace HalloweenMonster.UnityUI
             s.Add(L("Passe l'appareil à", "muted"));
             s.Add(Serif(p.Name, "handoff__name"));
             s.Add(L("Les autres joueurs détournent le regard.", "handoff__hint"));
+            var rest = pendingHumans.Select(id => game.Get(id).Name).ToList();
+            s.Add(L("Joueur " + humanIndex + " sur " + humansThisRound + (rest.Count > 0 ? "  ·  ensuite : " + string.Join(", ", rest) : "  ·  dernier à choisir"), "handoff__progress"));
             s.Add(B("JE SUIS " + p.Name.ToUpperInvariant(), () =>
             {
                 selWeapon = WeaponType.Dagger; selTarget = selTarget2 = null;
@@ -735,6 +797,7 @@ namespace HalloweenMonster.UnityUI
             var p = game.Get(currentPlayer);
             var s = El("col grow");
             s.Add(TopBar(p.Name, p.VP + " PV · " + p.Pieces + (p.Pieces > 1 ? " Pieces" : " Piece")));
+            s.Add(StatusBar());
             s.Add(BuildBoardArea(true, scouterHp));
 
             var dock = El("dock");
@@ -811,7 +874,8 @@ namespace HalloweenMonster.UnityUI
         VisualElement BuildResults()
         {
             var s = El("col grow");
-            s.Add(TopBar("Halloween Monster", "Round " + game.Round + " · Résultats"));
+            s.Add(TopBar("Halloween Monster", "Résultats"));
+            s.Add(StatusBar());
             s.Add(BuildBoardArea(false, null));
             var dock = El("dock");
             var ann = Panel("Annonces", "dock__main");

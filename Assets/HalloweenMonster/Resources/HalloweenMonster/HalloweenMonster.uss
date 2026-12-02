@@ -82,7 +82,7 @@ Label { white-space: normal; -unity-text-align: middle-left; }
 }
 
 /* ---------- En-tête ---------- */
-.topbar { flex-direction: row; align-items: center; height: 62px; margin-bottom: 4px; }
+.topbar { flex-direction: row; align-items: center; height: 56px; margin-bottom: 2px; }
 .topbar__left { width: 280px; flex-direction: row; align-items: center; }
 .topbar__center { flex-grow: 1; align-items: center; }
 .topbar__title { font-size: 26px; letter-spacing: 2px; -unity-text-align: middle-center; color: var(--ink); margin-top: 2px; }
@@ -367,3 +367,32 @@ ScrollView { flex-grow: 1; }
 .unity-scroller--vertical .unity-base-slider__tracker { background-color: rgba(0,0,0,0.04); border-width: 0; }
 .unity-scroller--vertical .unity-base-slider__dragger { background-color: rgba(29,26,25,0.35); border-width: 0; border-radius: 3px; width: 6px; }
 .unity-scroller--vertical .unity-repeat-button { display: none; }
+
+/* ---------- Bandeau d'état : phase + joueur en cours ---------- */
+.status {
+    flex-direction: row; align-items: center; height: 30px; margin-bottom: 6px;
+    padding: 0 10px; border-radius: 3px;
+    background-color: rgba(30, 27, 31, 0.86);
+    border-width: 1px; border-color: var(--plate-line);
+}
+.status__round { margin-right: 14px; padding: 1px 10px; font-size: 10px; background-color: var(--violet); }
+.status__step { font-size: 12px; color: #8E8A86; margin-right: 18px; }
+.status__step--done { color: #BDB9B3; }
+.status__step--on { color: #FFFFFF; -unity-font-style: bold; border-bottom-width: 2px; border-bottom-color: #CFC6DD; }
+.status__label { font-size: 10px; letter-spacing: 2px; color: #B5B4B0; -unity-font-style: bold; margin-right: 10px; }
+.status__now { font-size: 16px; color: #FFFFFF; }
+
+.handoff__progress { color: var(--ink-soft); font-size: 13px; margin-top: 16px; }
+
+/* ---------- Transferts ---------- */
+.tr-row { flex-direction: row; align-items: center; min-height: 34px; flex-wrap: wrap; }
+.tr-label { width: 96px; font-size: 10px; letter-spacing: 2px; color: var(--muted); -unity-font-style: bold; }
+.tr-pill { flex-direction: row; align-items: center; height: 28px; margin: 2px 6px 2px 0; }
+.tr-pill > .badge { margin: 0 6px 0 0; }
+.tr-pill__name { font-size: 13px; }
+.tr-pill__vp { font-size: 11px; margin-left: 6px; opacity: 0.75; }
+.tr-recap {
+    flex-direction: row; align-items: center; margin-top: 6px; padding: 6px 10px;
+    border-width: 1px; border-color: var(--silver); background-color: rgba(255,255,255,0.6);
+}
+.tr-recap__main { font-size: 17px; margin-right: 12px; }
